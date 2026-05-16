@@ -1,0 +1,23 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.tmp
+
+# Docker
+*.env
+.env
+.env.local
+
+# Logs
+*.log
+logs/
+
+# Agents & tooling
+.claude/
+.specify/
+specs/

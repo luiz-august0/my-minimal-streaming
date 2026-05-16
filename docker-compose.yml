@@ -1,0 +1,55 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: app
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ./api
+      dockerfile: Dockerfile
+    ports:
+      - "8081:8081"
+    environment:
+      APP_DB_URL: jdbc:postgresql://db:5432/app
+      APP_DB_USERNAME: postgres
+      APP_DB_PASSWORD: postgres
+      APP_STREAMING_STORAGE_ROOT: /data/streaming
+      APP_MAX_UPLOAD_SIZE: ${APP_MAX_UPLOAD_SIZE:-500M}
+      APP_STREAMING_LADDER: ${APP_STREAMING_LADDER:-360p:800,720p:2800,1080p:5000}
+      APP_STREAMING_SEGMENT_DURATION: ${APP_STREAMING_SEGMENT_DURATION:-4}
+      APP_STREAMING_CONCURRENCY: ${APP_STREAMING_CONCURRENCY:-2}
+    volumes:
+      - streaming_data:/data/streaming
+    depends_on:
+      db:
+        condition: service_healthy
+
+  client:
+    build:
+      context: ./client
+      dockerfile: Dockerfile
+      args:
+        NEXT_PUBLIC_API: ${NEXT_PUBLIC_API:-http://localhost:8081}
+    ports:
+      - "3000:3000"
+    environment:
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: dev-only-secret
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+  streaming_data:
