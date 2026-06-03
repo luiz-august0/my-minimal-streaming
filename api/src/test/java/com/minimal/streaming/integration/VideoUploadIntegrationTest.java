@@ -4,16 +4,15 @@ import com.minimal.streaming.core.gateway.media.MediaProbeGTW;
 import com.minimal.streaming.core.gateway.media.TranscoderGTW;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.mockito.MockitoConfig;
-import org.mockito.Mock;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.Mock;
 
 import java.io.File;
 import java.io.FileOutputStream;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.*;
-import static org.mockito.ArgumentMatchers.any;
 
 @QuarkusTest
 @DisplayName("Testes de integração — upload de vídeo")

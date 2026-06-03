@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: my-minimal-streaming-client
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: my-minimal-streaming-client
+  template:
+    metadata:
+      labels:
+        app: my-minimal-streaming-client
+    spec:
+      containers:
+      - name: my-minimal-streaming-client
+        image: my-minimal-streaming-client
+        imagePullPolicy: Never
+        ports:
+        - containerPort: 3000
+        resources:
+          requests:
+            memory: "256Mi"
+            cpu: "250m"
+          limits:
+            memory: "512Mi"
+            cpu: "500m"
+        env:
+        - name: NEXT_PUBLIC_API
+          value: "http://svc-my-minimal-streaming-api:8081"
+        - name: NEXTAUTH_URL
+          value: "http://localhost:30080"
+        - name: NEXTAUTH_SECRET
+          value: "dev-only-secret"
+
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: svc-my-minimal-streaming-client
+spec:
+  selector:
+    app: my-minimal-streaming-client
+  ports:
+    - protocol: TCP
+      port: 3000
+      targetPort: 3000
+      nodePort: 30080
+  type: NodePort
+

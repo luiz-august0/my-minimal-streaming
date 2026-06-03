@@ -6,21 +6,44 @@ import com.minimal.streaming.core.exception.ValidatorException;
 import com.minimal.streaming.core.gateway.storage.StorageGTW;
 import com.minimal.streaming.core.repository.TranscodeJobRepository;
 import com.minimal.streaming.core.repository.VideoRepository;
+import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.enterprise.inject.Any;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
 import jakarta.transaction.Transactional;
-import lombok.RequiredArgsConstructor;
 
 import java.io.InputStream;
 import java.util.UUID;
 
 @ApplicationScoped
-@RequiredArgsConstructor
 public class UploadVideoUC {
 
-    private final StorageGTW storageGTW;
+    private StorageGTW storageGTW;
     private final VideoFactory videoFactory;
     private final VideoRepository videoRepository;
     private final TranscodeJobRepository transcodeJobRepository;
+    private Instance<StorageGTW> storageGTWInstance;
+
+    @Inject
+    public UploadVideoUC(@Any Instance<StorageGTW> storageGTWInstance, VideoFactory videoFactory, VideoRepository videoRepository, TranscodeJobRepository transcodeJobRepository) {
+        this.storageGTWInstance = storageGTWInstance;
+        this.videoFactory = videoFactory;
+        this.videoRepository = videoRepository;
+        this.transcodeJobRepository = transcodeJobRepository;
+    }
+
+    public UploadVideoUC(StorageGTW storageGTW, VideoFactory videoFactory, VideoRepository videoRepository, TranscodeJobRepository transcodeJobRepository) {
+        this.storageGTW = storageGTW;
+        this.videoFactory = videoFactory;
+        this.videoRepository = videoRepository;
+        this.transcodeJobRepository = transcodeJobRepository;
+    }
+
+    @PostConstruct
+    void init() {
+        this.storageGTW = storageGTWInstance.get();
+    }
 
     @Transactional
     public UploadResultRecord execute(String originalFilename, InputStream fileStream, long fileSize, String contentType) {

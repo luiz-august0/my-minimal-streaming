@@ -2,17 +2,26 @@ package com.minimal.streaming.infra.service.storage;
 
 import com.minimal.streaming.core.exception.BusinessException;
 import com.minimal.streaming.core.gateway.storage.StorageGTW;
+import com.minimal.streaming.infra.annotation.Qualifier;
 import com.minimal.streaming.infra.config.streaming.StreamingConfig;
+import io.quarkus.arc.lookup.LookupIfProperty;
 import jakarta.enterprise.context.ApplicationScoped;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.io.*;
-import java.nio.file.*;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.RandomAccessFile;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 
 @Slf4j
 @ApplicationScoped
 @RequiredArgsConstructor
+@LookupIfProperty(name = "app.streaming.storage.kind", stringValue = "local", lookupIfMissing = true)
+@Qualifier("local")
 public class LocalStorageService implements StorageGTW {
 
     private final StreamingConfig streamingConfig;
@@ -69,6 +78,30 @@ public class LocalStorageService implements StorageGTW {
             return Files.size(resolve(key));
         } catch (IOException e) {
             throw new BusinessException("Erro ao obter tamanho do arquivo: " + key);
+        }
+    }
+
+    @Override
+    public Path materializeLocal(String key) {
+        return resolve(key);
+    }
+
+    @Override
+    public void putDirectory(String keyPrefix, Path localRoot) {
+        try {
+            Files.walk(localRoot)
+                    .filter(Files::isRegularFile)
+                    .forEach(file -> {
+                        String relativePath = localRoot.relativize(file).toString();
+                        String key = keyPrefix + "/" + relativePath;
+                        try (InputStream in = Files.newInputStream(file)) {
+                            put(key, in, Files.size(file), Files.probeContentType(file));
+                        } catch (IOException e) {
+                            throw new BusinessException("Erro ao fazer upload do diretório: " + e.getMessage());
+                        }
+                    });
+        } catch (IOException e) {
+            throw new BusinessException("Erro ao percorrer diretório local: " + e.getMessage());
         }
     }
 }

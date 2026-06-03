@@ -25,6 +25,10 @@ public interface StreamingConfig {
     @WithDefault("/data/streaming")
     String storageRoot();
 
+    @WithName("storage.kind")
+    @WithDefault("local")
+    String storageKind();
+
     default List<LadderEntry> parsedLadder() {
         return java.util.Arrays.stream(ladder().split(","))
                 .map(entry -> {

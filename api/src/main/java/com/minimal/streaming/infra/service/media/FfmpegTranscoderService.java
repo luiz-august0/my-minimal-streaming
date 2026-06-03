@@ -2,23 +2,43 @@ package com.minimal.streaming.infra.service.media;
 
 import com.minimal.streaming.core.exception.BusinessException;
 import com.minimal.streaming.core.gateway.media.TranscoderGTW;
-import com.minimal.streaming.infra.config.streaming.StreamingConfig;
+import com.minimal.streaming.core.gateway.storage.StorageGTW;
+import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
-import lombok.RequiredArgsConstructor;
+import jakarta.enterprise.inject.Any;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 
+import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
 @Slf4j
 @ApplicationScoped
-@RequiredArgsConstructor
 public class FfmpegTranscoderService implements TranscoderGTW {
 
-    private final StreamingConfig streamingConfig;
+    private StorageGTW storageGTW;
+
+    private Instance<StorageGTW> storageGTWInstance;
+
+    @Inject
+    public FfmpegTranscoderService(@Any Instance<StorageGTW> storageGTWInstance) {
+        this.storageGTWInstance = storageGTWInstance;
+    }
+
+    public FfmpegTranscoderService(StorageGTW storageGTW) {
+        this.storageGTW = storageGTW;
+    }
+
+    @PostConstruct
+    void init() {
+        this.storageGTW = storageGTWInstance.get();
+    }
 
     private boolean hasAudioStream(Path sourcePath) {
         try {
@@ -41,13 +61,11 @@ public class FfmpegTranscoderService implements TranscoderGTW {
 
     @Override
     public TranscodeResult transcode(UUID videoId, String sourceKey, List<RenditionSpec> ladder, int segmentDuration) {
-        Path storageRoot = Path.of(streamingConfig.storageRoot());
-        Path sourcePath = storageRoot.resolve(sourceKey).normalize();
-        Path outputBase = storageRoot.resolve("videos").resolve(videoId.toString()).resolve("cmaf");
+        Path sourcePath = storageGTW.materializeLocal(sourceKey);
+        Path workdir = null;
 
         try {
-            Files.createDirectories(outputBase);
-
+            workdir = Files.createTempDirectory("transcode-" + videoId);
             boolean hasAudio = hasAudioStream(sourcePath);
 
             List<String> cmd = new ArrayList<>();
@@ -61,7 +79,7 @@ public class FfmpegTranscoderService implements TranscoderGTW {
 
             for (int i = 0; i < ladder.size(); i++) {
                 RenditionSpec spec = ladder.get(i);
-                Path rendDir = outputBase.resolve(String.valueOf(i));
+                Path rendDir = workdir.resolve("cmaf").resolve(String.valueOf(i));
                 Files.createDirectories(rendDir);
 
                 cmd.addAll(List.of("-map", "0:v:0"));
@@ -89,8 +107,6 @@ public class FfmpegTranscoderService implements TranscoderGTW {
                 outputs.add(new RenditionOutput(spec.label(), -1, spec.height(), spec.bitrateKbps(), segKey));
             }
 
-            String videoOutputBase = storageRoot.resolve("videos").resolve(videoId.toString()).toString();
-
             cmd.addAll(List.of(
                     "-f", "dash",
                     "-seg_duration", String.valueOf(segmentDuration),
@@ -102,14 +118,14 @@ public class FfmpegTranscoderService implements TranscoderGTW {
                     "-hls_master_name", "master.m3u8",
                     "-hls_playlist_type", "vod",
                     "-var_stream_map", String.join(" ", varStreamMap),
-                    videoOutputBase + "/manifest.mpd"
+                    workdir.resolve("manifest.mpd").toString()
             ));
 
             log.info("Iniciando transcodificação para vídeo {}", videoId);
             log.debug("Comando FFmpeg: {}", String.join(" ", cmd));
 
             ProcessBuilder pb = new ProcessBuilder(cmd);
-            pb.directory(storageRoot.resolve("videos").resolve(videoId.toString()).toFile());
+            pb.directory(workdir.toFile());
             pb.redirectErrorStream(true);
             Process process = pb.start();
 
@@ -121,6 +137,9 @@ public class FfmpegTranscoderService implements TranscoderGTW {
                 throw new BusinessException("Transcodificação falhou (código " + exit + ")");
             }
 
+            String keyPrefix = "videos/" + videoId;
+            storageGTW.putDirectory(keyPrefix, workdir);
+
             String dashKey = "videos/" + videoId + "/manifest.mpd";
             String hlsKey = "videos/" + videoId + "/master.m3u8";
 
@@ -131,6 +150,24 @@ public class FfmpegTranscoderService implements TranscoderGTW {
             throw e;
         } catch (Exception e) {
             throw new BusinessException("Erro durante transcodificação: " + e.getMessage());
+        } finally {
+            try {
+                Files.deleteIfExists(sourcePath);
+            } catch (Exception ignored) {
+            }
+            if (workdir != null) {
+                try {
+                    Files.walk(workdir)
+                            .sorted(Comparator.reverseOrder())
+                            .forEach(p -> {
+                                try {
+                                    Files.deleteIfExists(p);
+                                } catch (IOException ignored) {
+                                }
+                            });
+                } catch (IOException ignored) {
+                }
+            }
         }
     }
 }

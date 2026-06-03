@@ -1,27 +1,45 @@
 package com.minimal.streaming.infra.service.media;
 
-import com.minimal.streaming.core.exception.BusinessException;
-import com.minimal.streaming.core.gateway.media.MediaProbeGTW;
-import com.minimal.streaming.infra.config.streaming.StreamingConfig;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.minimal.streaming.core.exception.BusinessException;
+import com.minimal.streaming.core.gateway.media.MediaProbeGTW;
+import com.minimal.streaming.core.gateway.storage.StorageGTW;
+import jakarta.annotation.PostConstruct;
 import jakarta.enterprise.context.ApplicationScoped;
-import lombok.RequiredArgsConstructor;
+import jakarta.enterprise.inject.Any;
+import jakarta.enterprise.inject.Instance;
+import jakarta.inject.Inject;
 import lombok.extern.slf4j.Slf4j;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 
 @Slf4j
 @ApplicationScoped
-@RequiredArgsConstructor
 public class FfprobeMediaProbeService implements MediaProbeGTW {
 
-    private final StreamingConfig streamingConfig;
+    private StorageGTW storageGTW;
+
+    private Instance<StorageGTW> storageGTWInstance;
+
+    @Inject
+    public FfprobeMediaProbeService(@Any Instance<StorageGTW> storageGTWInstance) {
+        this.storageGTWInstance = storageGTWInstance;
+    }
+
+    public FfprobeMediaProbeService(StorageGTW storageGTW) {
+        this.storageGTW = storageGTW;
+    }
+
+    @PostConstruct
+    void init() {
+        this.storageGTW = storageGTWInstance.get();
+    }
 
     @Override
     public ProbeResult probe(String sourceKey) {
-        Path sourcePath = Path.of(streamingConfig.storageRoot()).resolve(sourceKey).normalize();
-
+        Path sourcePath = storageGTW.materializeLocal(sourceKey);
         try {
             ProcessBuilder pb = new ProcessBuilder(
                     "ffprobe", "-v", "quiet",
@@ -65,6 +83,11 @@ public class FfprobeMediaProbeService implements MediaProbeGTW {
             throw e;
         } catch (Exception e) {
             throw new BusinessException("Erro ao inspecionar arquivo: " + e.getMessage());
+        } finally {
+            try {
+                Files.deleteIfExists(sourcePath);
+            } catch (Exception ignored) {
+            }
         }
     }
 }
